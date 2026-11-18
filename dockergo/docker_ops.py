@@ -312,13 +312,20 @@ def containers_using(remote, ref: str) -> list:
     return matches
 
 
-def recreate(remote, container, new_ref: str, progress: Optional[ProgressCb] = None):
+def recreate(remote, container, new_ref: str, progress: Optional[ProgressCb] = None, *,
+             expected_image_id: str):
     """Recreate ``container`` so it runs ``new_ref``, preserving config/host-config/networks.
 
     A plain restart would reuse the old image id, so we stop + remove + create a
     fresh container with the same settings (best-effort for the common fields).
     """
     from docker.errors import APIError
+    image = remote.images.get(new_ref)
+    if image.id != expected_image_id:
+        raise RuntimeError(
+            f"Image verification failed for {new_ref}: "
+            f"expected {expected_image_id}, got {image.id}"
+        )
     attrs = container.attrs
     config = attrs.get("Config", {}) or {}
     host_config = attrs.get("HostConfig", {}) or {}

@@ -277,7 +277,7 @@ class Orchestrator:
                 self.announce(f"Restarting {cname}", headline=f"Restarting {cname}",
                               detail=short, progress=None)
                 try:
-                    dk.recreate(remote, container, image_id,
+                    dk.recreate(remote, container, ref, expected_image_id=image_id,
                                 progress=lambda text, frac: self.status.set(detail=text[:60]))
                     self.announce(f"Restarted {cname}")
                 except Exception as exc:

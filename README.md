@@ -40,11 +40,18 @@ never published as ready archives.
 
 Remote sites receive and load these prepared archives; the Pi does not export
 again at each site. The loaded image ID must match the cached image before
-containers are recreated using that exact ID. If an archive is missing, the
+containers are recreated using the requested image reference (preserving readable
+tags in Docker and Portainer). Before stopping each container, DockerGo checks
+that the reference still resolves to the verified image ID; a mismatch or failed
+lookup leaves that container untouched and reports a failure. If an archive is missing, the
 transfer is skipped until a home sync prepares it. No remote configuration
 changes are required. Allow disk space for both Docker's image store and the
 uncompressed archives; the first home sync after upgrading prepares archives
 for images already cached.
+
+Containers previously recreated using image IDs keep showing hashes until they
+are recreated with their original image references; restarting alone does not
+restore the displayed tags.
 
 At each remote site, prepared archives are uploaded **smallest first**, by
 actual archive byte size (not registry compressed size). Missing archives are

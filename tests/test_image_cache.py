@@ -6,7 +6,7 @@ from unittest.mock import Mock, call, patch
 from dockergo.config import Config, Site
 from dockergo.docker_ops import (
     _load_archive, local_client, load_managed_images, prepare_archive,
-    remove_cached_image, save_managed_images, transfer,
+    recreate, remove_cached_image, save_managed_images, transfer,
 )
 from dockergo.orchestrator import Orchestrator
 from dockergo.status import State, Status
@@ -329,7 +329,7 @@ class ImageCacheTests(unittest.TestCase):
     @patch("dockergo.orchestrator.summary_api.fetch_pending_images",
            return_value=["app:latest"])
     @patch.object(Orchestrator, "_connect", return_value=True)
-    def test_remote_recreates_only_with_verified_image_id(
+    def test_remote_recreates_tag_only_after_image_verification(
         self, _connect, _fetch, archive, _have, remote_client, transfer_image, targets, recreate
     ):
         archive.return_value.stat.return_value.st_size = 100
@@ -351,11 +351,67 @@ class ImageCacheTests(unittest.TestCase):
                     recreate.assert_called_once()
                     self.assertEqual(
                         recreate.call_args.args,
-                        (remote_client.return_value, container, "sha256:verified"),
+                        (remote_client.return_value, container, "app:latest"),
+                    )
+                    self.assertEqual(
+                        recreate.call_args.kwargs["expected_image_id"], "sha256:verified",
                     )
                 else:
                     targets.assert_not_called()
                     recreate.assert_not_called()
+
+    def test_recreate_preserves_tag_and_container_settings(self):
+        remote = Mock()
+        remote.images.get.return_value.id = "sha256:verified"
+        remote.api.create_container.return_value = {"Id": "new-container"}
+        container = Mock()
+        container.id = "old-container"
+        container.attrs = {
+            "Name": "/app",
+            "Config": {
+                "Image": "app:latest", "Cmd": ["serve"], "Env": ["MODE=production"],
+                "Labels": {"service": "app"},
+            },
+            "HostConfig": {"RestartPolicy": {"Name": "always"}},
+        }
+
+        result = recreate(
+            remote, container, "app:latest", expected_image_id="sha256:verified",
+        )
+
+        self.assertEqual(result, "new-container")
+        remote.images.get.assert_called_once_with("app:latest")
+        container.stop.assert_called_once_with(timeout=20)
+        container.remove.assert_called_once_with(force=True)
+        created = remote.api.create_container.call_args.kwargs
+        self.assertEqual(created["image"], "app:latest")
+        self.assertEqual(created["command"], ["serve"])
+        self.assertEqual(created["environment"], ["MODE=production"])
+        self.assertEqual(created["labels"], {"service": "app"})
+        self.assertEqual(created["host_config"], container.attrs["HostConfig"])
+        remote.api.start.assert_called_once_with("new-container")
+
+    def test_recreate_leaves_container_untouched_if_tag_is_not_verified(self):
+        for lookup_fails in (False, True):
+            with self.subTest(lookup_fails=lookup_fails):
+                remote = Mock()
+                remote.images.get.return_value.id = "sha256:other"
+                if lookup_fails:
+                    remote.images.get.side_effect = RuntimeError("Image lookup failed")
+                container = Mock()
+
+                with self.assertRaisesRegex(
+                    RuntimeError, "Image lookup failed|Image verification failed",
+                ):
+                    recreate(
+                        remote, container, "app:latest",
+                        expected_image_id="sha256:verified",
+                    )
+
+                container.stop.assert_not_called()
+                container.remove.assert_not_called()
+                remote.api.create_container.assert_not_called()
+                remote.api.start.assert_not_called()
 
     @patch("dockergo.summary.requests.get")
     def test_summary_rejects_missing_pending_images_field(self, get):
