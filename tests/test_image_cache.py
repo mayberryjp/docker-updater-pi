@@ -183,13 +183,13 @@ class ImageCacheTests(unittest.TestCase):
                 load_managed_images(path)
 
     @patch("dockergo.summary.requests.get")
-    def test_summary_uses_three_minute_timeout(self, get):
+    def test_summary_uses_thirty_second_timeout(self, get):
         get.return_value.json.return_value = {
             "checks": {"docker_updater": {"pending_images": ["app:latest"]}}
         }
 
         self.assertEqual(fetch_pending_images("https://summary"), ["app:latest"])
-        get.assert_called_once_with("https://summary", timeout=180)
+        get.assert_called_once_with("https://summary", timeout=30)
 
     def test_transfer_verifies_loaded_image_id(self):
         local = Mock()

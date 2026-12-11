@@ -80,6 +80,8 @@ is normal: DockerGo labels it **Image already cached** rather than a new downloa
 Home sync reports **incomplete** if a summary, pull, export, or cache-state/
 cleanup operation fails, with the count of images whose archives are ready.
 Remaining images are still attempted; failed work is retried on a later home sync.
+Site summary requests use a 30-second connection timeout and a 30-second
+read-inactivity timeout, not a total request deadline.
 
 Each transfer runs in a disposable worker process. No upload byte progress for
 120 seconds aborts the upload. After the payload is handed off, daemon loading
